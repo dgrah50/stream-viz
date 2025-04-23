@@ -1,0 +1,17 @@
+# requirements.txt
+
+# Core web framework and ASGI server
+starlette
+uvicorn[standard] # Includes websockets, http-tools, etc.
+
+# Perspective for visualization
+perspective-python>=2.0.0 # Specify a recent version
+
+# For serving static files with Starlette
+aiofiles
+
+# Assuming TimeplusHandler uses requests (check its implementation if needed)
+requests
+
+# Optional: for environment variable loading if not using os.getenv directly
+# python-dotenv 
