@@ -35,7 +35,6 @@ def make_app():
 
     # Create core components
     perspective_manager = PerspectiveManager(
-        Config.PERSPECTIVE_TABLE_NAME,
         perspective_server,
     )
     timeplus_handler = TimeplusHandler(
