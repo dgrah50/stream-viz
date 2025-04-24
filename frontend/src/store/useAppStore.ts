@@ -3,6 +3,9 @@ import { QueryStatus, QueryStatusEnum } from "../constants/queryStatus";
 import { MessageType } from "../constants/messageTypes";
 import { WS_URL } from "../constants/websocket";
 
+// Define the structure for the schema
+export type Schema = Record<string, string[]> | null;
+
 interface AppState {
   queryStatus: QueryStatus;
   isConnected: boolean;
@@ -11,6 +14,10 @@ interface AppState {
   tableName: string | null;
   perspectiveUrl: string; // Derived from WS_URL
   socket: WebSocket | null;
+  // Schema related state
+  schema: Schema;
+  schemaLoading: boolean;
+  schemaError: string | null;
 }
 
 interface AppActions {
@@ -22,6 +29,8 @@ interface AppActions {
   setError: (error: string | null) => void; // Helper action
   _setSocket: (socket: WebSocket | null) => void; // Internal helper
   _cleanupSocket: () => void; // Internal helper
+  // Schema action
+  fetchSchema: () => Promise<void>;
 }
 
 // Helper to derive Perspective URL from WS URL
@@ -42,6 +51,10 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
   tableName: null,
   perspectiveUrl: getPerspectiveUrl(WS_URL),
   socket: null,
+  // Schema initial state
+  schema: null,
+  schemaLoading: false,
+  schemaError: null,
 
   // Internal Helper Actions
   _setSocket: (socket) => set({ socket }),
@@ -235,6 +248,40 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
     }
   },
 
+  // Schema Action Implementation
+  fetchSchema: async () => {
+    if (get().schemaLoading) {
+      console.log("Schema fetch already in progress.");
+      return;
+    }
+
+    console.log("Fetching database schema...");
+    set({ schemaLoading: true, schemaError: null });
+
+    try {
+      // TODO: Change to the actual backend URL
+      const response = await fetch("http://localhost:8585/api/schema");
+
+      if (!response.ok) {
+        let errorMsg = `HTTP error! status: ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMsg = errorData.detail || errorMsg; // Use detail from FastAPI error if available
+        } catch (jsonError) {
+          // Ignore if response body is not JSON
+        }
+        throw new Error(errorMsg);
+      }
+
+      const fetchedSchema: Schema = await response.json();
+
+      set({ schema: fetchedSchema, schemaLoading: false });
+    } catch (error: any) {
+      console.error("Failed to fetch schema:", error);
+      set({ schema: null, schemaLoading: false, schemaError: error.message });
+    }
+  },
+
   sendMessage: (data) => {
     const { socket, isConnected } = get();
     if (socket && isConnected) {
@@ -286,7 +333,7 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
       });
       return;
     }
-    if (queryStatus === QueryStatusEnum.Running && tableName) {
+    if (tableName) {
       console.log("Stopping query for table:", tableName);
       sendMessage({
         type: MessageType.StopQuery,

@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 import { EditorView, basicSetup } from "codemirror";
 import { sql } from "@codemirror/lang-sql";
 import { EditorState } from "@codemirror/state";
-import useAppStore from "../store/useAppStore";
+import {
+  autocompletion,
+  CompletionContext,
+  CompletionResult,
+} from "@codemirror/autocomplete";
+import useAppStore, { Schema } from "../store/useAppStore";
 import { QueryStatusEnum } from "../constants/queryStatus";
 import { Box, Button, Stack } from "@mui/material";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
@@ -10,11 +15,70 @@ import StopIcon from "@mui/icons-material/Stop";
 import { colors, fonts } from "../theme";
 
 const QueryEditor = () => {
-  const { isConnected, queryStatus, startQuery, stopQuery, setQueryStatus } =
-    useAppStore();
+  const {
+    isConnected,
+    queryStatus,
+    startQuery,
+    stopQuery,
+    setQueryStatus,
+    schema,
+    schemaLoading,
+    schemaError,
+  } = useAppStore();
 
   const editorRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+
+  const sqlCompletionSource = (
+    context: CompletionContext
+  ): CompletionResult | null => {
+    const currentSchema = useAppStore.getState().schema;
+
+    if (!currentSchema) {
+      console.log("No schema available for autocompletion.");
+      return null;
+    }
+
+    const word = context.matchBefore(/\w*$/);
+    if (!word || (word.from === word.to && !context.explicit)) {
+      return null;
+    }
+
+    let options = [];
+
+    const tableContext = context.matchBefore(/\w+\.$/);
+
+    if (tableContext) {
+      const tableName = tableContext.text.slice(0, -1);
+      const columns = currentSchema[tableName];
+
+      if (columns) {
+        console.log(`Autocompleting columns for table: ${tableName}`);
+        options = columns.map((col) => ({
+          label: col,
+          type: "property",
+          boost: 99,
+        }));
+        return {
+          from: word.from,
+          options: options,
+          validFor: /^\w*$/,
+        };
+      }
+    }
+
+    console.log("Autocompleting table names...");
+    options = Object.keys(currentSchema).map((table) => ({
+      label: table,
+      type: "class",
+    }));
+
+    return {
+      from: word.from,
+      options: options,
+      validFor: /^\w*$/,
+    };
+  };
 
   useEffect(() => {
     if (editorRef.current && !viewRef.current) {
@@ -46,6 +110,7 @@ SELECT * FROM reviews;
               }
             }
           }),
+          autocompletion({ override: [sqlCompletionSource] }),
         ],
       });
 
@@ -61,7 +126,7 @@ SELECT * FROM reviews;
         viewRef.current = null;
       }
     };
-  }, [queryStatus, setQueryStatus]);
+  }, [queryStatus, setQueryStatus, schema, sqlCompletionSource]);
 
   const handleStartQuery = () => {
     if (!viewRef.current) return;
@@ -79,12 +144,12 @@ SELECT * FROM reviews;
 
   const isQueryRunningOrStarting =
     queryStatus === QueryStatusEnum.Running ||
-    queryStatus === QueryStatusEnum.Connecting;
+    queryStatus === QueryStatusEnum.Connecting ||
+    queryStatus === QueryStatusEnum.Success;
 
   const canStartQuery =
     isConnected &&
     !isQueryRunningOrStarting &&
-    queryStatus !== QueryStatusEnum.Success &&
     queryStatus !== QueryStatusEnum.Cancelled;
   const canStopQuery = isConnected && isQueryRunningOrStarting;
 

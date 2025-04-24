@@ -9,10 +9,17 @@ import theme, { colors } from "./theme";
 import "./App.css";
 
 function App() {
-  const { isConnected, queryStatus, tableName, initWebSocket, _cleanupSocket } =
-    useAppStore();
+  const {
+    isConnected,
+    queryStatus,
+    tableName,
+    initWebSocket,
+    _cleanupSocket,
+    schema,
+    fetchSchema,
+  } = useAppStore();
 
-  // Keep WebSocket initialization/cleanup in the main App component
+  // WebSocket initialization/cleanup
   useEffect(() => {
     initWebSocket();
     return () => {
@@ -20,6 +27,14 @@ function App() {
       _cleanupSocket();
     };
   }, [initWebSocket, _cleanupSocket]);
+
+  // Fetch schema when connected
+  useEffect(() => {
+    if (isConnected && schema === null) {
+      console.log("Connected, fetching schema...");
+      fetchSchema();
+    }
+  }, [isConnected, schema, fetchSchema]);
 
   const shouldPerspectiveConnect =
     isConnected && queryStatus === QueryStatusEnum.Success && !!tableName;

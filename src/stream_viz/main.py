@@ -3,10 +3,12 @@ import os
 
 import uvicorn
 from fastapi import FastAPI, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
 from perspective import Server
 from perspective.handlers.starlette import PerspectiveStarletteHandler
 from starlette.staticfiles import StaticFiles
 
+from stream_viz.api.rest import router as rest_api_router
 from stream_viz.api.websocket import websocket_handler
 from stream_viz.config import Config
 from stream_viz.core.perspective_manager import PerspectiveManager
@@ -45,11 +47,23 @@ def make_app():
     # Instantiate FastAPI application
     app = FastAPI(debug=Config.DEBUG)
 
+    # Add CORS middleware with wildcard
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     # Attach shared resources to app state
     app.state.logger = logger
     app.state.perspective_manager = perspective_manager
     app.state.timeplus_handler = timeplus_handler
     app.state.perspective_library_manager = perspective_server
+
+    # Include the REST API router
+    app.include_router(rest_api_router, prefix="/api")
 
     # WebSocket endpoint for client queries
     app.add_websocket_route(
