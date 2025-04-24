@@ -33,51 +33,147 @@ const QueryEditor = () => {
     context: CompletionContext
   ): CompletionResult | null => {
     const currentSchema = useAppStore.getState().schema;
+    const doc = context.state.doc;
+    const pos = context.pos;
 
-    if (!currentSchema) {
+    // Exit early if schema isn't available or is empty
+    if (!currentSchema || Object.keys(currentSchema).length === 0) {
       console.log("No schema available for autocompletion.");
       return null;
     }
 
-    const word = context.matchBefore(/\w*$/);
-    if (!word || (word.from === word.to && !context.explicit)) {
-      return null;
-    }
+    // Determine where the completion should start
+    // If there's a word fragment before cursor, start there. Otherwise, start at cursor pos.
+    const wordMatch = context.matchBefore(/\w*$/);
+    const completionStartPos = wordMatch ? wordMatch.from : pos;
 
-    let options = [];
-
-    const tableContext = context.matchBefore(/\w+\.$/);
-
-    if (tableContext) {
-      const tableName = tableContext.text.slice(0, -1);
-      const columns = currentSchema[tableName];
-
-      if (columns) {
-        console.log(`Autocompleting columns for table: ${tableName}`);
-        options = columns.map((col) => ({
+    // --- Priority 1: Column completion based on direct preceding context (`table.`) ---
+    // This remains useful if users qualify columns, e.g., my_table.column_name
+    const directTableContext = context.matchBefore(/(\w+)\s*\.\s*$/);
+    if (directTableContext) {
+      const potentialTableName =
+        directTableContext.text.match(/(\w+)\s*\.\s*$/)?.[1];
+      if (potentialTableName && currentSchema[potentialTableName]) {
+        console.log(
+          `Autocompleting columns for table (direct): ${potentialTableName}`
+        );
+        const columns = currentSchema[potentialTableName];
+        const options = columns.map((col) => ({
           label: col,
           type: "property",
-          boost: 99,
+          boost: 100,
         }));
         return {
-          from: word.from,
+          from: completionStartPos, // Start replacing from the beginning of the word/cursor pos
           options: options,
-          validFor: /^\w*$/,
+          validFor: /^\w*$/, // Allow typing to refine
         };
       }
     }
 
-    console.log("Autocompleting table names...");
-    options = Object.keys(currentSchema).map((table) => ({
-      label: table,
-      type: "class",
-    }));
+    // --- Priority 2: Column completion based on looking *forward* for `FROM table(tableName)` ---
+    const textBefore = doc.sliceString(0, pos);
+    const textAfter = doc.sliceString(pos);
 
-    return {
-      from: word.from,
-      options: options,
-      validFor: /^\w*$/,
-    };
+    // Heuristic: Check if we are likely in a SELECT list before the FROM clause
+    const lastKeywordMatch = textBefore.match(
+      /.*\b(SELECT|FROM|WHERE|GROUP|ORDER|JOIN|;|UPDATE|INSERT|DELETE)\b/i
+    );
+    const lastKeyword = lastKeywordMatch
+      ? lastKeywordMatch[1].toUpperCase()
+      : null;
+    const lastKeywordIndex = lastKeywordMatch
+      ? lastKeywordMatch.index ?? -1
+      : -1;
+    const directlyAfterCommaOrSelect = /(?:,\s*|\bSELECT\s+)$/i.test(
+      textBefore
+    ); // After comma or SELECT + space
+
+    // Check if the last relevant keyword was SELECT, or if we are right after a comma/SELECT space.
+    // AND ensure no FROM was found between that point and the cursor.
+    const segmentAfterLastKeyword = textBefore.substring(
+      lastKeywordIndex + (lastKeyword?.length || 0)
+    );
+    const isInPotentialSelectList =
+      (lastKeyword === "SELECT" || directlyAfterCommaOrSelect) &&
+      !/\bFROM\b/i.test(segmentAfterLastKeyword);
+
+    if (isInPotentialSelectList) {
+      // Look forward for the first `FROM table(tableName)` or `FROM tableName`
+      // Match "FROM " then either "table(tableName)" or just "tableName"
+      const fromMatch = textAfter.match(/\bFROM\s+(?:table\((\w+)\)|(\w+))\b/i); // Updated regex
+
+      if (fromMatch) {
+        // Check if there was a match
+        // Extract table name from either the first or second capture group
+        const tableName = fromMatch[1] || fromMatch[2]; // Updated extraction
+
+        if (tableName && currentSchema[tableName]) {
+          // Check if tableName is truthy and exists in schema
+          console.log(
+            `Autocompleting columns for table (forward): ${tableName}`
+          );
+          const columns = currentSchema[tableName];
+          const options = columns.map((col) => ({
+            label: col,
+            type: "property",
+            boost: 90,
+          }));
+          return {
+            from: completionStartPos, // Start replacing from the beginning of the word/cursor pos
+            options: options,
+            validFor: /^\w*$/, // Allow typing to refine
+          };
+        } else if (tableName) {
+          console.log(
+            `Found table name "${tableName}" after FROM, but not in schema.`
+          );
+        } else {
+          // This case should not happen if fromMatch is truthy, but good practice
+          console.log("Found FROM clause, but couldn't extract table name.");
+        }
+      } else {
+        // console.log("In select list, but no matching 'FROM table(...)' or 'FROM table' found after cursor.");
+      }
+    }
+
+    // --- Priority 3: Table name completion ---
+    // Suggest table names if not in a column context and after FROM/JOIN etc. or explicitly requested.
+    const afterFromOrJoin = /\b(?:FROM|JOIN)\s+$/i.test(textBefore); // Cursor is right after "FROM " or "JOIN "
+
+    // Suggest tables if explicitly asked, or after FROM/JOIN, or if starting a new word
+    // where columns aren't expected.
+    const shouldSuggestTables =
+      (context.explicit ||
+        afterFromOrJoin ||
+        (!isInPotentialSelectList &&
+          !directTableContext &&
+          wordMatch &&
+          wordMatch.from === wordMatch.to)) &&
+      !isInPotentialSelectList &&
+      !directTableContext;
+
+    if (shouldSuggestTables) {
+      console.log("Autocompleting table names...");
+      const options = Object.keys(currentSchema).map((table) => ({
+        label: table,
+        type: "class",
+        apply: `table(${table})`, // Insert the full `table(tableName)` syntax
+        boost: 80,
+      }));
+
+      return {
+        from: completionStartPos,
+        options: options,
+        validFor: /^\w*$/,
+      };
+    }
+
+    // Optional: Add SQL keyword completion here if desired
+
+    // No specific completion context found
+    // console.log("No specific completion context found.");
+    return null;
   };
 
   useEffect(() => {

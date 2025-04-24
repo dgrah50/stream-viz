@@ -20,6 +20,7 @@
     "@finos/perspective-viewer-datagrid": "^3.4.3",
     "@mui/icons-material": "^7.0.2",
     "@mui/material": "^7.0.2",
+    "@tidbcloud/codemirror-extension-sql-autocomplete": "^0.0.7",
     "codemirror": "^6.0.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
