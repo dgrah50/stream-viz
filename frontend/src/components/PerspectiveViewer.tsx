@@ -1,9 +1,11 @@
-import React, { useRef } from "react";
+import React from "react";
 import "@finos/perspective-viewer-datagrid";
 import "@finos/perspective-viewer-d3fc";
 import "@finos/perspective-viewer/dist/css/themes.css";
 import { usePerspective } from "../hooks/usePerspective";
 import useAppStore from "../store/useAppStore";
+import { Box } from "@mui/material";
+import { colors, fonts } from "../theme";
 
 const PerspectiveViewer: React.FC = () => {
   const {
@@ -27,48 +29,44 @@ const PerspectiveViewer: React.FC = () => {
   }
 
   return (
-    <div
-      className="perspective-container"
-      style={{ height: "500px", marginTop: "20px", position: "relative" }}
+    <Box
+      sx={{
+        width: "100%",
+        height: "100%",
+        position: "relative",
+        overflow: "hidden",
+        bgcolor: colors.backgroundSecondary,
+      }}
     >
-      <h2>Real-time Data Visualization</h2>
-      <div
-        className="viewer-wrapper"
-        style={{
-          height: "calc(100% - 40px)",
-          position: "relative",
-          border: "1px solid #ccc",
-          borderRadius: "4px",
-          overflow: "hidden",
-        }}
-      >
-        {showOverlay && (
-          <div
-            className="connection-overlay"
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: "rgba(0, 0, 0, 0.5)",
-              color: "white",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 10,
-              textAlign: "center",
-            }}
-          >
-            <p>{overlayText}</p>
-          </div>
-        )}
-        <perspective-viewer
-          ref={viewerRef}
-          style={{ height: "100%", width: "100%" }}
-        ></perspective-viewer>
-      </div>
-    </div>
+      {showOverlay && (
+        <Box
+          sx={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            bgcolor: colors.overlayBackground,
+            color: colors.header,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10,
+            textAlign: "center",
+            backdropFilter: "blur(5px)",
+            fontFamily: fonts.body,
+            fontSize: "14px",
+            fontWeight: 400,
+          }}
+        >
+          {overlayText}
+        </Box>
+      )}
+      <perspective-viewer
+        ref={viewerRef}
+        style={{ height: "100%", width: "100%" }}
+      ></perspective-viewer>
+    </Box>
   );
 };
 

@@ -1,0 +1,88 @@
+/* Global CSS variables for theming */
+:root {
+  /* Apply theme colors as CSS variables */
+  --color-background: #ffffff;
+  --color-background-secondary: #f5f5f7;
+  --color-header: #1d1d1f;
+  --color-header-border: #38383a;
+  --color-text-primary: #1d1d1f;
+  --color-text-secondary: #86868b;
+  --color-error: #a51c30;
+
+  /* Editor syntax highlighting */
+  --syntax-keyword: #8250df;
+  --syntax-string: #0550ae;
+  --syntax-number: #0550ae;
+  --syntax-comment: #6e7781;
+  --syntax-operator: #333333;
+
+  /* Resize handle */
+  --resize-handle-color: #e2e2e2;
+  --resize-handle-border: #d1d1d1;
+  --resize-handle-active: #333333;
+
+  /* Perspective viewer colors */
+  --plugin--datagrid--column-style--font-family: -apple-system,
+    BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial,
+    sans-serif;
+  --plugin--datagrid--cell-background-color: #ffffff;
+  --plugin--datagrid--cell-border-color: #e2e2e2;
+  --plugin--datagrid--header-background-color: #f5f5f7;
+
+  /* CodeMirror theme overrides */
+  --cm-background: var(--color-background);
+  --cm-gutter-background: var(--color-background-secondary);
+  --cm-gutter-border: #e6e6e6;
+  --cm-active-line: rgba(0, 0, 0, 0.04);
+}
+
+/* CodeMirror syntax highlighting */
+.cm-editor .cm-keyword,
+.cm-editor .cm-builtin {
+  color: var(--syntax-keyword);
+}
+
+.cm-editor .cm-operator {
+  color: var(--syntax-operator);
+}
+
+.cm-editor .cm-string {
+  color: var(--syntax-string);
+}
+
+.cm-editor .cm-number {
+  color: var(--syntax-number);
+}
+
+.cm-editor .cm-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+/* Override the resize handle styling */
+.resize-handle {
+  background-color: var(--resize-handle-color);
+  border-top: 1px solid var(--resize-handle-border);
+  border-bottom: 1px solid var(--resize-handle-border);
+}
+
+.resize-handle:hover,
+.resize-handle[data-resize-handle-active] {
+  background-color: var(--resize-handle-active);
+}
+
+/* Perspective viewer styling */
+perspective-viewer {
+  --plugin--datagrid--column-style--font-family: var(
+    --plugin--datagrid--column-style--font-family
+  );
+  --plugin--datagrid--cell-background-color: var(
+    --plugin--datagrid--cell-background-color
+  );
+  --plugin--datagrid--cell-border-color: var(
+    --plugin--datagrid--cell-border-color
+  );
+  --plugin--datagrid--header-background-color: var(
+    --plugin--datagrid--header-background-color
+  );
+}
