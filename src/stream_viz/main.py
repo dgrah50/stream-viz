@@ -8,7 +8,7 @@ from perspective.handlers.starlette import PerspectiveStarletteHandler
 
 from stream_viz.api.websocket.endpoint import websocket_endpoint
 from stream_viz.config import settings
-from stream_viz.core.perspective_manager import PerspectiveManager
+from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
 from stream_viz.utils.logging import LOGGING_CONFIG
 

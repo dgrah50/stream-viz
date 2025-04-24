@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Any
+from typing import Any, final
 
 from perspective import PerspectiveError
 from starlette.websockets import WebSocket
@@ -20,13 +20,14 @@ from stream_viz.api.websocket.schemas import (
     TableReadyPayload,
     generate_query_id,
 )
-from stream_viz.core.perspective_manager import PerspectiveManager
+from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.exceptions import TimeplusHandlerError
 from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
 
 logger = logging.getLogger(__name__)
 
 
+@final
 class WebSocketMessageHandler:
     """Handles processing of specific WebSocket message types."""
 
@@ -54,7 +55,7 @@ class WebSocketMessageHandler:
                 logger.info(f"[{query_id}] Received schema: {schema}. Creating/Getting Perspective table.")
                 try:
                     # perspective_manager methods are sync, remove await
-                    table_name, _, created_new = self.perspective_manager.create_or_get_table(query_id, schema)
+                    table_name, _, created_new = await self.perspective_manager.create_or_get_table(query_id, schema)
                     if created_new:
                         logger.info(f"[{query_id}] Perspective table '{table_name}' created.")
                     else:
@@ -94,8 +95,7 @@ class WebSocketMessageHandler:
 
             async def data_received_callback(stream_data: list[dict[str, Any]]) -> None:
                 try:
-                    # perspective_manager methods are sync, remove await
-                    self.perspective_manager.update_table(query_id, stream_data)
+                    await self.perspective_manager.update_table(query_id, stream_data)
                 except PerspectiveError as pe:
                     logger.error(f"[{query_id}] Perspective error updating table: {pe!s}", exc_info=True)
                 except Exception as e:

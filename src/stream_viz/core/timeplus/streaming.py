@@ -36,9 +36,9 @@ class QueryInfo:
     query: str
     ref_count: int
     task: asyncio.Task[None]
-    callbacks: List[QueryCallbacks] = field(default_factory=list)
+    callbacks: list[QueryCallbacks] = field(default_factory=list)
     stop_event: asyncio.Event = field(default_factory=asyncio.Event)
-    schema: Dict[str, str] | None = None
+    schema: dict[str, str] | None = None
 
 
 class TimeplusStreamingHandler:

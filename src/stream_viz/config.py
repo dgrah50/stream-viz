@@ -1,9 +1,8 @@
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config: SettingsConfigDict = SettingsConfigDict(
+    model_config = SettingsConfigDict(
         # Load .env file first, then environment variables
         env_file=".env",
         env_file_encoding="utf-8",

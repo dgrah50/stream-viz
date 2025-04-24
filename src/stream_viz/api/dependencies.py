@@ -1,4 +1,4 @@
-from stream_viz.core.perspective_manager import PerspectiveManager
+from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
 
 

@@ -20,7 +20,7 @@ from stream_viz.api.websocket.schemas import (
     StartQueryMessage,
     StopQueryMessage,
 )
-from stream_viz.core.perspective_manager import PerspectiveManager
+from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.exceptions import TimeplusHandlerError
 from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
 

@@ -8,12 +8,7 @@ from typing import Any, ClassVar, Dict, List, Optional, Tuple
 import perspective
 from perspective import Table as PerspectiveTable
 
-
-class PerspectiveManagerError(Exception):
-    """Exception raised for errors in the PerspectiveManager."""
-
-    pass
-
+from .exceptions import PerspectiveManagerError
 
 old = json.JSONEncoder.default
 
@@ -47,7 +42,7 @@ class PerspectiveManager:
     """
 
     _instance: ClassVar[Optional["PerspectiveManager"]] = None
-    _init_lock: ClassVar[threading.Lock] = threading.Lock()
+    _init_lock: ClassVar[threading.Lock] = threading.Lock()  # Class-level init lock remains threading.Lock
 
     def __init__(self, server: perspective.Server):
         """
@@ -65,7 +60,7 @@ class PerspectiveManager:
 
         self.server = server
         self.active_tables: Dict[str, TableInfo] = {}
-        self.lock = threading.Lock()
+        self.lock = asyncio.Lock()  # Use asyncio.Lock for instance operations
         self.logger = logging.getLogger(__name__)
         # Get the current event loop for the client callback
         try:
@@ -115,7 +110,7 @@ class PerspectiveManager:
             raise PerspectiveManagerError("PerspectiveManager has not been initialized. Call initialize() first.")
         return cls._instance
 
-    def create_or_get_table(
+    async def create_or_get_table(
         self, query_id: str, schema: Dict[str, str]
     ) -> Tuple[str, Optional[PerspectiveTable], bool]:
         """
@@ -135,7 +130,7 @@ class PerspectiveManager:
         Raises:
             PerspectiveManagerError: If table creation fails.
         """
-        with self.lock:
+        async with self.lock:
             if query_id in self.active_tables:
                 # Table exists, increment ref count
                 self.active_tables[query_id].ref_count += 1
@@ -149,7 +144,9 @@ class PerspectiveManager:
             self.logger.info(f"Creating new table for query_id '{query_id}' with schema: {schema}")
             try:
                 # Create the table using the local client and provided schema.
-                new_table = self.client.table(schema, name=query_id)  # Use client to create table with schema
+                # Assume client.table is not blocking significantly or is thread-safe/async-safe.
+                # If perspective interactions are blocking, consider asyncio.to_thread.
+                new_table = self.client.table(schema, name=query_id)
 
                 # Store TableInfo with ref_count = 1
                 self.active_tables[query_id] = TableInfo(table=new_table, ref_count=1)
@@ -166,7 +163,7 @@ class PerspectiveManager:
                     del self.active_tables[query_id]
                 raise PerspectiveManagerError(error_msg) from e
 
-    def update_table(self, query_id: str, data: List[Dict[str, Any]]) -> None:
+    async def update_table(self, query_id: str, data: List[Dict[str, Any]]) -> None:
         """
         Update the Perspective Table associated with the query_id with new data.
         Perspective handles schema creation on the first update to an empty table.
@@ -182,27 +179,34 @@ class PerspectiveManager:
             self.logger.debug(f"[{query_id}] No data provided for table update")
             return
 
-        with self.lock:
+        table_info: Optional[TableInfo] = None
+        # Acquire lock briefly only to get the table info
+        async with self.lock:
             if query_id not in self.active_tables:
                 # This might happen in race conditions if delete is called just before update
                 self.logger.warning(f"[{query_id}] Attempted to update non-existent or already deleted table.")
                 return
-
             table_info = self.active_tables[query_id]
 
         # Perform update outside the lock to avoid blocking other operations
-        try:
-            # Perspective's update will infer/set schema on the first call if table was created empty
-            table_info.table.update(data)
-            # self.logger.debug(f"[{query_id}] Updated table with {len(data)} rows. Current size: {table_info.table.size()}")
-        except Exception as e:
-            # Error during update - table might be in an inconsistent state?
-            error_msg = f"[{query_id}] Failed to update Perspective table: {e!s}"
-            self.logger.exception(error_msg)
-            # Don't raise here to avoid crashing the data processing pipeline, but log error.
-            # Consider adding more robust error handling or state management if needed.
+        # Assuming table_info.table.update is thread-safe or the GIL protects it sufficiently
+        # If perspective-python operations are blocking, use asyncio.to_thread
+        if table_info:
+            try:
+                # Perspective's update will infer/set schema on the first call if table was created empty
+                # Run potentially blocking update in a thread
+                # await asyncio.to_thread(table_info.table.update, data) # Requires Python 3.9+
+                # For broader compatibility, check if perspective provides an async update
+                # or if running in a thread is necessary. Assuming sync update is okay for now.
+                table_info.table.update(data)
+                # self.logger.debug(f"[{query_id}] Updated table with {len(data)} rows. Current size: {table_info.table.size()}")
+            except Exception as e:
+                # Error during update
+                error_msg = f"[{query_id}] Failed to update Perspective table: {e!s}"
+                self.logger.exception(error_msg)
+                # Don't raise here to avoid crashing the data processing pipeline, but log error.
 
-    def delete_or_release_table(self, query_id: str) -> bool:
+    async def delete_or_release_table(self, query_id: str) -> bool:
         """
         Decrements the reference count for a table. If the count reaches zero,
         deletes the table object from the manager.
@@ -214,7 +218,7 @@ class PerspectiveManager:
             True if the table reference count reached zero and the table was
             deleted from the manager, False otherwise.
         """
-        with self.lock:
+        async with self.lock:
             if query_id not in self.active_tables:
                 self.logger.warning(f"Attempted to release non-existent table '{query_id}'.")
                 return False
@@ -251,32 +255,36 @@ class PerspectiveManager:
     async def shutdown(self) -> None:
         """Cleans up all active tables managed by this instance."""
         self.logger.info("Initiating PerspectiveManager shutdown...")
-        with self.lock:
+        active_table_ids = []
+        async with self.lock:
             active_table_ids = list(self.active_tables.keys())
             if not active_table_ids:
                 self.logger.info("No active Perspective tables to clean up.")
-                return
+                # Close the client even if no tables were active
+            else:
+                self.logger.info(f"Cleaning up {len(active_table_ids)} active tables: {active_table_ids}")
+                for table_id in active_table_ids:
+                    try:
+                        table_info = self.active_tables.pop(table_id, None)
+                        if table_info:
+                            # Perspective might handle table cleanup automatically
+                            # when the server shuts down or the object is garbage collected.
+                            # Explicit deletion might not be necessary.
+                            # Consider calling table_info.table.delete() if available/needed.
+                            # del table_info.table
+                            self.logger.info(f"Removed table '{table_id}' from manager during shutdown.")
+                    except Exception as e:
+                        self.logger.error(f"Error removing table '{table_id}' during shutdown: {e!s}", exc_info=True)
 
-            self.logger.info(f"Cleaning up {len(active_table_ids)} active tables: {active_table_ids}")
-            for table_id in active_table_ids:
-                try:
-                    table_info = self.active_tables.pop(table_id, None)
-                    if table_info:
-                        # Perspective might handle table cleanup automatically
-                        # when the server shuts down or the object is garbage collected.
-                        # Explicit deletion might not be necessary.
-                        # del table_info.table
-                        self.logger.info(f"Removed table '{table_id}' from manager during shutdown.")
-                except Exception as e:
-                    self.logger.error(f"Error removing table '{table_id}' during shutdown: {e!s}", exc_info=True)
-
-            self.active_tables.clear()  # Ensure it's empty
-            self.logger.info("PerspectiveManager active tables cleared.")
+                self.active_tables.clear()  # Ensure it's empty
+                self.logger.info("PerspectiveManager active tables cleared.")
 
         # Close the local client if it has a close method
+        # This should happen outside the lock
         if hasattr(self.client, "close") and callable(self.client.close):
             try:
-                # Perspective clients might not require explicit closing
+                # Perspective clients might not require explicit closing, and might not be async
+                # Check perspective documentation if needed.
                 # await self.client.close() # If close is async
                 # self.client.close() # If close is sync
                 self.logger.info("Perspective local client closed (if applicable).")
