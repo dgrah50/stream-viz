@@ -24,6 +24,7 @@ dependencies = [
     "pandas==2.2.3",
     "perspective-python>=2.0.0",
     "proton-driver==0.2.13",
+    "pydantic-settings>=2.9.1",
     "python-dotenv==1.1.0",
     "requests>=2.32.3",
     "starlette>=0.46.2",
@@ -109,6 +110,10 @@ ignore = [
     "E501",
     # DoNotAssignLambda
     "E731",
+    # AvoidBareExcept
+    "TRY003",
+    # TooComplex
+    "C901",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -116,5 +121,3 @@ ignore = [
 
 [tool.ruff.format]
 preview = true
-
-

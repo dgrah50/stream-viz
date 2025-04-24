@@ -1,113 +1,112 @@
-import logging
-import os
+import logging.config
+from contextlib import asynccontextmanager
 
-import uvicorn
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from perspective import Server
+from perspective import Server as PerspectiveServer
 from perspective.handlers.starlette import PerspectiveStarletteHandler
-from starlette.staticfiles import StaticFiles
 
-from stream_viz.api.rest import router as rest_api_router
-from stream_viz.api.websocket import websocket_handler
-from stream_viz.config import Config
+from stream_viz.api.websocket.endpoint import websocket_endpoint
+from stream_viz.config import settings
 from stream_viz.core.perspective_manager import PerspectiveManager
-from stream_viz.core.timeplus_handler import TimeplusHandler
+from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
+from stream_viz.utils.logging import LOGGING_CONFIG
+
+# Configure logging
+logging.config.dictConfig(LOGGING_CONFIG)
+logger = logging.getLogger(__name__)
 
 
-def setup_logging():
-    """Configure logging for the application."""
-    logging.basicConfig(
-        level=logging.INFO if not Config.DEBUG else logging.DEBUG,
-        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+# --- Application State Management --- #
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    logger.info("Application startup...")
+    perspective_server = PerspectiveServer()  # No args typically needed
+    app.state.perspective_server = perspective_server
+    logger.info("Perspective server created.")
+
+    # Initialize PerspectiveManager with server instance
+    PerspectiveManager.initialize(server=perspective_server)
+    logger.info("Perspective manager initialized.")
+
+    # Instantiate Timeplus Handler with settings
+    await TimeplusStreamingHandler.initialize(
+        host=settings.TIMEPLUS_HOST,
+        port=settings.TIMEPLUS_PORT,
     )
+    logger.info("Timeplus handler initialized.")
+
+    yield  # Application runs here
+
+    # Shutdown
+    logger.info("Application shutdown...")
+    # Check for handler and shutdown method before calling
+    tp_handler = getattr(app.state, "timeplus_handler", None)
+    if tp_handler and hasattr(tp_handler, "shutdown"):
+        await tp_handler.shutdown()
+        logger.info("Timeplus handler shut down.")
+    else:
+        logger.warning("Timeplus handler or its shutdown method not found during shutdown.")
+
+    # Check for manager and shutdown method before calling
+    psp_manager = getattr(app.state, "perspective_manager", None)
+    if psp_manager and hasattr(psp_manager, "shutdown"):
+        await psp_manager.shutdown()
+        logger.info("Perspective manager shut down.")
+    else:
+        logger.warning("Perspective manager or its shutdown method not found during shutdown.")
+
+    logger.info("Application shutdown complete.")
 
 
-def make_app():
-    """Create and configure the FastAPI application."""
-    # Validate configuration
-    Config.validate()
+# --- FastAPI App Setup --- #
+app = FastAPI(title="Stream Viz Backend", lifespan=lifespan, debug=settings.DEBUG)
 
-    # Set up logging
-    setup_logging()
-    logger = logging.getLogger("stream_viz")
+# --- Middleware --- #
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ALLOW_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],  # Allow all methods
+    allow_headers=["*"],  # Allow all headers
+)
 
-    # Create the central Perspective server
-    perspective_server = Server()
 
-    # Create core components
-    perspective_manager = PerspectiveManager(
-        perspective_server,
+# --- API Routes --- #
+@app.get("/")
+async def root():
+    return {"message": "Stream Viz Backend is running."}
+
+
+# Include WebSocket route
+app.websocket("/websocket")(websocket_endpoint)
+
+
+async def _perspective_ws(websocket: WebSocket):
+    handler = PerspectiveStarletteHandler(
+        perspective_server=app.state.perspective_server,
+        websocket=websocket,
     )
-    timeplus_handler = TimeplusHandler(
-        Config.TIMEPLUS_API_URL,
-        Config.TIMEPLUS_PORT,
-    )
-
-    # Instantiate FastAPI application
-    app = FastAPI(debug=Config.DEBUG)
-
-    # Add CORS middleware with wildcard
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
-    # Attach shared resources to app state
-    app.state.logger = logger
-    app.state.perspective_manager = perspective_manager
-    app.state.timeplus_handler = timeplus_handler
-    app.state.perspective_library_manager = perspective_server
-
-    # Include the REST API router
-    app.include_router(rest_api_router, prefix="/api")
-
-    # WebSocket endpoint for client queries
-    app.add_websocket_route(
-        "/websocket",
-        websocket_handler,
-    )
-
-    # Perspective handler WebSocket endpoint
-    async def _perspective_ws(websocket: WebSocket):
-        handler = PerspectiveStarletteHandler(
-            perspective_server=perspective_server,
-            websocket=websocket,
-        )
-        await handler.run()
-
-    app.add_websocket_route(
-        "/perspective",
-        _perspective_ws,
-    )
-
-    # # Serve static files from the frontend build directory
-    # frontend_path = os.path.join(os.path.dirname(__file__), "../../../frontend/dist")
-    # app.mount(
-    #     "/",
-    #     StaticFiles(directory=frontend_path, html=True),
-    #     name="static",
-    # )
-
-    return app
+    await handler.run()
 
 
-def main():
-    """Main entry point for the application."""
-    app = make_app()
-    port = Config.PORT
-    logger = logging.getLogger("stream_viz")
-    logger.info(f"Server starting on port {port} (debug={Config.DEBUG})")
-    uvicorn.run(
-        app,
-        host="0.0.0.0",
-        port=port,
-        log_level="debug" if Config.DEBUG else "info",
-    )
+app.add_websocket_route(
+    "/perspective",
+    _perspective_ws,
+)
 
 
+# --- Main Execution (for debugging) --- #
 if __name__ == "__main__":
-    main()
+    import uvicorn
+
+    logger.info(f"Starting Uvicorn server for local debugging on {settings.HOST}:{settings.PORT}...")
+    # Pass host and port from settings
+    uvicorn.run(
+        "stream_viz.main:app",  # Point to the app object
+        host=settings.HOST,
+        port=settings.PORT,
+        log_config=LOGGING_CONFIG,
+        reload=settings.DEBUG,  # Enable reload in debug mode
+    )

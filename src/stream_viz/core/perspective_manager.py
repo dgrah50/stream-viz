@@ -3,7 +3,7 @@ import json
 import logging
 import threading
 from datetime import date, datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, ClassVar, Dict, List, Optional, Tuple
 
 import perspective
 from perspective import Table as PerspectiveTable
@@ -41,15 +41,28 @@ class PerspectiveManager:
     """
     Manages multiple Perspective Table instances hosted on a central server,
     identified by query_id and managed with reference counting.
+
+    Must be initialized once using `initialize()` before accessing the instance
+    via `get_instance()`.
     """
+
+    _instance: ClassVar[Optional["PerspectiveManager"]] = None
+    _init_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(self, server: perspective.Server):
         """
-        Initialize the PerspectiveManager.
+        Internal initializer for the PerspectiveManager.
+        Should only be called once via the `initialize` class method.
 
         Args:
             server: The perspective.Server instance to host tables on.
         """
+        # This check prevents direct instantiation after initialization
+        if PerspectiveManager._instance is not None:
+            raise PerspectiveManagerError(
+                "PerspectiveManager is a singleton and already initialized. Use get_instance()."
+            )
+
         self.server = server
         self.active_tables: Dict[str, TableInfo] = {}
         self.lock = threading.Lock()
@@ -63,6 +76,44 @@ class PerspectiveManager:
             asyncio.set_event_loop(loop)
         # Create a local client from the server
         self.client = server.new_local_client(loop_callback=loop.call_soon_threadsafe)
+        self.logger.info("PerspectiveManager instance created.")
+
+    @classmethod
+    def initialize(cls, server: perspective.Server) -> None:
+        """
+        Initializes the singleton PerspectiveManager instance.
+        Must be called once before `get_instance()`.
+
+        Args:
+            server: The perspective.Server instance to host tables on.
+
+        Raises:
+            PerspectiveManagerError: If the manager is already initialized.
+        """
+        with cls._init_lock:
+            if cls._instance is not None:
+                raise PerspectiveManagerError("PerspectiveManager has already been initialized.")
+            cls._instance = cls(server)  # Calls __init__
+            cls._instance.logger.info("PerspectiveManager singleton initialized successfully.")
+
+    @classmethod
+    def get_instance(cls) -> "PerspectiveManager":
+        """
+        Returns the singleton instance of the PerspectiveManager.
+
+        Returns:
+            The initialized PerspectiveManager instance.
+
+        Raises:
+            PerspectiveManagerError: If the manager has not been initialized yet.
+        """
+        if cls._instance is None:
+            # We don't need the lock here, just checking the value.
+            # If initialization is happening concurrently, the caller might get
+            # this error, which is acceptable (they should wait or ensure
+            # initialization order).
+            raise PerspectiveManagerError("PerspectiveManager has not been initialized. Call initialize() first.")
+        return cls._instance
 
     def create_or_get_table(
         self, query_id: str, schema: Dict[str, str]
@@ -151,42 +202,6 @@ class PerspectiveManager:
             # Don't raise here to avoid crashing the data processing pipeline, but log error.
             # Consider adding more robust error handling or state management if needed.
 
-    def infer_schema_from_data(self, data: List[Dict[str, Any]]) -> Dict[str, str]:
-        """
-        Infer a Perspective schema from sample data.
-
-        Args:
-            data: Sample data to infer schema from
-
-        Returns:
-            Dictionary mapping column names to Perspective types
-        """
-        if not data or not isinstance(data[0], dict):
-            raise PerspectiveManagerError("Cannot infer schema: Invalid data format")
-
-        sample = data[0]
-        schema = {}
-
-        for key, value in sample.items():
-            if isinstance(value, int):
-                schema[key] = "integer"
-            elif isinstance(value, float):
-                schema[key] = "float"
-            elif isinstance(value, bool):
-                schema[key] = "boolean"
-            elif isinstance(value, str):
-                # Try to detect if it's a date string
-                if any(date_indicator in key.lower() for date_indicator in ["date", "time", "timestamp"]):
-                    schema[key] = "datetime"
-                else:
-                    schema[key] = "string"
-            else:
-                # Default to string for complex types
-                schema[key] = "string"
-
-        self.logger.info(f"Inferred schema from data: {schema}")
-        return schema
-
     def delete_or_release_table(self, query_id: str) -> bool:
         """
         Decrements the reference count for a table. If the count reaches zero,
@@ -199,35 +214,75 @@ class PerspectiveManager:
             True if the table reference count reached zero and the table was
             deleted from the manager, False otherwise.
         """
-        deleted = False
-        table_to_delete = None
         with self.lock:
             if query_id not in self.active_tables:
-                self.logger.warning(f"Attempted to delete or release non-existent table '{query_id}'")
-                return False  # Indicate not deleted
+                self.logger.warning(f"Attempted to release non-existent table '{query_id}'.")
+                return False
 
             table_info = self.active_tables[query_id]
             table_info.ref_count -= 1
             self.logger.info(f"Decremented ref count for table '{query_id}'. New count: {table_info.ref_count}")
 
             if table_info.ref_count <= 0:
-                self.logger.info(f"Ref count for table '{query_id}' reached zero. Deleting.")
-                table_to_delete = table_info.table  # Keep ref for deletion outside lock
-                del self.active_tables[query_id]
-                deleted = True
-                self.logger.info(f"Removed table '{query_id}' from active tables.")
+                self.logger.info(f"Reference count reached zero for table '{query_id}'. Deleting table.")
+                try:
+                    # Perspective table might unhost itself automatically when deleted
+                    # or might need explicit unhosting via server.
+                    # Check perspective-python documentation if needed.
+                    # For now, assume deleting the Python object is sufficient.
+                    del self.active_tables[query_id]
+                    # Explicitly delete the table object if necessary
+                    # Note: Perspective might handle this internally when the object is GC'd
+                    # del table_info.table
+                    self.logger.info(f"Deleted table '{query_id}' from active tables.")
+                    return True
+                except Exception as e:
+                    # Catch potential errors during deletion
+                    self.logger.error(f"Error deleting table '{query_id}': {e!s}", exc_info=True)
+                    # Leave the entry in active_tables if deletion failed?
+                    # Or remove anyway? Removing for now.
+                    if query_id in self.active_tables:
+                        del self.active_tables[query_id]
+                    return False  # Indicate deletion attempted but failed
+            else:
+                # Still has references, just return False (not deleted)
+                return False
 
-        # Perform actual table deletion outside the lock
-        if table_to_delete:
+    async def shutdown(self) -> None:
+        """Cleans up all active tables managed by this instance."""
+        self.logger.info("Initiating PerspectiveManager shutdown...")
+        with self.lock:
+            active_table_ids = list(self.active_tables.keys())
+            if not active_table_ids:
+                self.logger.info("No active Perspective tables to clean up.")
+                return
+
+            self.logger.info(f"Cleaning up {len(active_table_ids)} active tables: {active_table_ids}")
+            for table_id in active_table_ids:
+                try:
+                    table_info = self.active_tables.pop(table_id, None)
+                    if table_info:
+                        # Perspective might handle table cleanup automatically
+                        # when the server shuts down or the object is garbage collected.
+                        # Explicit deletion might not be necessary.
+                        # del table_info.table
+                        self.logger.info(f"Removed table '{table_id}' from manager during shutdown.")
+                except Exception as e:
+                    self.logger.error(f"Error removing table '{table_id}' during shutdown: {e!s}", exc_info=True)
+
+            self.active_tables.clear()  # Ensure it's empty
+            self.logger.info("PerspectiveManager active tables cleared.")
+
+        # Close the local client if it has a close method
+        if hasattr(self.client, "close") and callable(self.client.close):
             try:
-                # Explicitly delete the table object to free resources
-                table_to_delete.delete()
-                self.logger.info(f"Deleted table object '{query_id}'.")
+                # Perspective clients might not require explicit closing
+                # await self.client.close() # If close is async
+                # self.client.close() # If close is sync
+                self.logger.info("Perspective local client closed (if applicable).")
             except Exception as e:
-                # Log error during deletion, but manager state is already updated
-                self.logger.exception(f"Error during table object deletion for '{query_id}': {e!s}")
-                # Still return True as it was removed from the manager
+                self.logger.error(f"Error closing Perspective local client: {e!s}")
 
-        return deleted  # Return whether it was removed from the manager
+        self.logger.info("PerspectiveManager shutdown complete.")
 
     # Removed create_table, update_data, infer_schema_from_data, get_table

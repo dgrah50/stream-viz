@@ -67,11 +67,11 @@ async def get_schema(
         logger.error(f"Timeplus specific error fetching database schema: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,  # Use 503 if DB unavailable
-            detail=f"Database connection error: {str(e)}",
+            detail=f"Database connection error: {e!s}",
         )
     except Exception as e:
         logger.error(f"Unexpected error fetching database schema: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to fetch database schema: {str(e)}",
+            detail=f"Failed to fetch database schema: {e!s}",
         )

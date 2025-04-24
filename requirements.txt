@@ -13,5 +13,8 @@ aiofiles
 # Assuming TimeplusHandler uses requests (check its implementation if needed)
 requests
 
+# Pydantic for settings management
+pydantic-settings
+
 # Optional: for environment variable loading if not using os.getenv directly
 # python-dotenv 
