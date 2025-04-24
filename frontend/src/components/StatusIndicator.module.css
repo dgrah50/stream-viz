@@ -1,0 +1,36 @@
+.status-indicator {
+  background-color: #f8f8f8;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 10px;
+  margin-bottom: 15px;
+}
+
+.status-item {
+  display: flex;
+  margin-bottom: 5px;
+}
+
+.status-label {
+  font-weight: bold;
+  margin-right: 10px;
+  min-width: 100px;
+}
+
+.status-value {
+  font-weight: 500;
+}
+
+.error-message {
+  margin-top: 10px;
+  padding: 8px;
+  background-color: #ffebee;
+  border-radius: 4px;
+  color: #d32f2f;
+  display: flex;
+  align-items: center;
+}
+
+.error-icon {
+  margin-right: 8px;
+}
