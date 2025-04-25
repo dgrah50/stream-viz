@@ -100,13 +100,14 @@ const QueryEditor = () => {
 
     if (isInPotentialSelectList) {
       // Look forward for the first `FROM table(tableName)` or `FROM tableName`
-      // Match "FROM " then either "table(tableName)" or just "tableName"
-      const fromMatch = textAfter.match(/\bFROM\s+(?:table\((\w+)\)|(\w+))\b/i); // Updated regex
+      // Match "FROM " then optionally "table(", then the identifier, then optionally ")"
+      const fromMatch = textAfter.match(
+        /\bFROM\s+(?:table\()?\s*(\w+)\s*(?:\))?\b/i
+      );
 
       if (fromMatch) {
-        // Check if there was a match
-        // Extract table name from either the first or second capture group
-        const tableName = fromMatch[1] || fromMatch[2]; // Updated extraction
+        // Extract table name from the single capture group
+        const tableName = fromMatch[1];
 
         if (tableName && currentSchema[tableName]) {
           // Check if tableName is truthy and exists in schema

@@ -18,6 +18,8 @@ interface AppState {
   schema: Schema;
   schemaLoading: boolean;
   schemaError: string | null;
+  // Reconnection state
+  reconnectTimer: number | null;
 }
 
 interface AppActions {
@@ -29,6 +31,8 @@ interface AppActions {
   setError: (error: string | null) => void; // Helper action
   _setSocket: (socket: WebSocket | null) => void; // Internal helper
   _cleanupSocket: () => void; // Internal helper
+  _scheduleReconnect: () => void; // Internal reconnection helper
+  _clearReconnectTimer: () => void; // Internal reconnection helper
   // Schema action
   fetchSchema: () => Promise<void>;
 }
@@ -55,11 +59,14 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
   schema: null,
   schemaLoading: false,
   schemaError: null,
+  // Reconnection state
+  reconnectTimer: null,
 
   // Internal Helper Actions
   _setSocket: (socket) => set({ socket }),
+
   _cleanupSocket: () => {
-    const { socket } = get();
+    const { socket, reconnectTimer } = get();
     if (socket) {
       console.log("Closing WebSocket connection (cleanup).");
       socket.onclose = null;
@@ -75,17 +82,48 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
       set({ isConnecting: false });
     }
   },
+
+  _clearReconnectTimer: () => {
+    const { reconnectTimer } = get();
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      set({ reconnectTimer: null });
+    }
+  },
+
+  _scheduleReconnect: () => {
+    const { _clearReconnectTimer } = get();
+
+    _clearReconnectTimer();
+
+    const delay = 500; // Reconnect every 500ms
+    console.log(`Scheduling reconnection attempt in ${delay}ms`);
+
+    const timerId = window.setTimeout(() => {
+      console.log("Attempting to reconnect...");
+      set({ reconnectTimer: null });
+      get().initWebSocket();
+    }, delay);
+
+    set({
+      reconnectTimer: timerId,
+    });
+  },
+
   setError: (error) =>
     set({ error, queryStatus: QueryStatusEnum.Error, isConnecting: false }),
 
   // Public Actions
   initWebSocket: () => {
-    if (get().isConnecting) {
+    const { isConnecting, _clearReconnectTimer } = get();
+
+    if (isConnecting) {
       console.log("WebSocket initialization already in progress.");
       return;
     }
 
     get()._cleanupSocket();
+    _clearReconnectTimer();
 
     console.log("Initializing WebSocket connection...");
     set({
@@ -99,6 +137,7 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
 
       newSocket.onopen = () => {
         console.log("WebSocket connection established.");
+        _clearReconnectTimer();
         set({
           isConnected: true,
           isConnecting: false,
@@ -199,6 +238,9 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
           socket: null,
           tableName: null,
         });
+
+        // Try to reconnect on error
+        get()._scheduleReconnect();
       };
 
       newSocket.onclose = (event) => {
@@ -231,6 +273,11 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
                 ? QueryStatusEnum.Error
                 : status,
           });
+
+          // Attempt to reconnect if it wasn't an expected close
+          if (!expectedClose) {
+            get()._scheduleReconnect();
+          }
         } else {
           console.log("onclose ignored, socket already cleaned up.");
         }
@@ -245,6 +292,9 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
         isConnecting: false,
         queryStatus: QueryStatusEnum.Error,
       });
+
+      // Try to reconnect on initialization failure
+      get()._scheduleReconnect();
     }
   },
 
