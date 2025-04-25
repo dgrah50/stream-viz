@@ -243,10 +243,8 @@ SELECT * FROM reviews;
     queryStatus === QueryStatusEnum.Connecting ||
     queryStatus === QueryStatusEnum.Success;
 
-  const canStartQuery =
-    isConnected &&
-    !isQueryRunningOrStarting &&
-    queryStatus !== QueryStatusEnum.Cancelled;
+  const canStartQuery = isConnected && !isQueryRunningOrStarting;
+
   const canStopQuery = isConnected && isQueryRunningOrStarting;
 
   return (
