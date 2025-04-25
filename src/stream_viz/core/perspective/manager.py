@@ -15,7 +15,7 @@ old = json.JSONEncoder.default
 
 # Fix linter error: Correct signature for JSONEncoder.default
 def new_encoder(self: json.JSONEncoder, o: Any) -> Any:
-    if isinstance(o, datetime) or isinstance(o, date):
+    if isinstance(o, (datetime, date)):
         return o.isoformat()
     else:
         return old(self, o)
@@ -287,7 +287,7 @@ class PerspectiveManager:
                 # self.client.close() # If close is sync
                 self.logger.info("Perspective local client closed (if applicable).")
             except Exception as e:
-                self.logger.error(f"Error closing Perspective local client: {e!s}")
+                self.logger.exception(f"Error closing Perspective local client: {e!s}")
 
         self.logger.info("PerspectiveManager shutdown complete.")
 

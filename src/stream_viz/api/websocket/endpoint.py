@@ -1,10 +1,10 @@
 import json
 import logging
-from typing import Any
 
 from fastapi import Depends
 from perspective import PerspectiveError
 from pydantic import ValidationError
+from pydantic_core.core_schema import JsonType
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from stream_viz.api.dependencies import (
@@ -63,7 +63,7 @@ async def websocket_endpoint(
         # --- Main Message Loop --- #
         while True:
             try:
-                raw_data: dict[str, Any] = await websocket.receive_json()
+                raw_data: JsonType = await websocket.receive_json()
                 message: IncomingMessage = IncomingMessageAdapter.validate_python(raw_data)
 
                 # Dispatch based on validated message type
@@ -104,7 +104,7 @@ async def websocket_endpoint(
                 logger.info(f"[{query_id}] Initiating cleanup for disconnected client {client_id}")
                 try:
                     # Use the handler's cleanup method (doesn't remove from active set here)
-                    await message_handler._cleanup_query_resources(websocket, query_id, remove_from_active=False)
+                    await message_handler.cleanup_query_resources(websocket, query_id, remove_from_active=False)
                 except (TimeplusHandlerError, PerspectiveError) as cleanup_e:
                     logger.error(
                         f"[{query_id}] Error cleaning up query during disconnect for {client_id}: {cleanup_e!s}",
@@ -129,4 +129,4 @@ async def websocket_endpoint(
             await websocket.close(code=1011)
         except Exception:
             pass  # Ignore errors during final close attempt
-        logger.error(f"Forcefully closed WebSocket due to unexpected endpoint error for {client_id}.")
+        logger.exception(f"Forcefully closed WebSocket due to unexpected endpoint error for {client_id}.")

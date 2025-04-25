@@ -273,7 +273,7 @@ export const useAppStore = create<AppState & AppActions>()((set, get) => ({
         throw new Error(errorMsg);
       }
 
-      const fetchedSchema: Schema = await response.json();
+      const fetchedSchema: Schema = (await response.json())?.data || {};
 
       set({ schema: fetchedSchema, schemaLoading: false });
     } catch (error: any) {

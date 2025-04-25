@@ -101,7 +101,7 @@ class TimeplusClient:
             raise
         except Exception as e:
             error_msg = f"Failed to get column types for SQL '{sql[:100]}...': {e!s}"
-            logger.error(error_msg)
+            logger.exception(error_msg)
             raise TimeplusQueryError(error_msg) from e
         finally:
             # if temp_client: temp_client.close()
@@ -132,7 +132,7 @@ class TimeplusClient:
             raise
         except Exception as e:
             error_msg = f"Failed to execute query '{sql[:100]}...': {e!s}"
-            logger.error(error_msg)
+            logger.exception(error_msg)
             raise TimeplusQueryError(error_msg) from e
         finally:
             # if temp_client: temp_client.close()

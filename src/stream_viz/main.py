@@ -6,9 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from perspective import Server as PerspectiveServer
 from perspective.handlers.starlette import PerspectiveStarletteHandler
 
+# Import the new REST router
+from stream_viz.api.rest import routes as rest_routes
 from stream_viz.api.websocket.endpoint import websocket_endpoint
 from stream_viz.config import settings
 from stream_viz.core.perspective.manager import PerspectiveManager
+
+# Import TimeplusClient
+from stream_viz.core.timeplus.client import TimeplusClient
 from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
 from stream_viz.utils.logging import LOGGING_CONFIG
 
@@ -33,18 +38,22 @@ async def lifespan(app: FastAPI):
     logger.info("Perspective manager initialized.")
 
     # Instantiate Timeplus Handler with settings
-    await TimeplusStreamingHandler.initialize(
+    app.state.timeplus_streaming_handler = await TimeplusStreamingHandler.initialize(
         host=settings.TIMEPLUS_HOST,
         port=settings.TIMEPLUS_PORT,
     )
     logger.info("Timeplus handler initialized.")
+
+    # Instantiate TimeplusClient and add to app state
+    app.state.timeplus_client = TimeplusClient(host=settings.TIMEPLUS_HOST, port=settings.TIMEPLUS_PORT)
+    logger.info("Timeplus client initialized.")
 
     yield  # Application runs here
 
     # Shutdown
     logger.info("Application shutdown...")
     # Check for handler and shutdown method before calling
-    tp_handler = getattr(app.state, "timeplus_handler", None)
+    tp_handler = getattr(app.state, "timeplus_streaming_handler", None)
     if tp_handler and hasattr(tp_handler, "shutdown"):
         await tp_handler.shutdown()
         logger.info("Timeplus handler shut down.")
@@ -83,6 +92,10 @@ async def root():
 
 # Include WebSocket route
 _websocket_endpoint = app.websocket("/websocket")(websocket_endpoint)
+
+# Include REST API router
+app.include_router(rest_routes.router, prefix="/api")
+logger.info("Included REST API router with prefix /api")
 
 
 async def _perspective_ws(websocket: WebSocket):

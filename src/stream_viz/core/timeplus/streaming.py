@@ -231,7 +231,7 @@ class TimeplusStreamingHandler:
 
         except TimeplusConnectionError as e:
             error_msg = f"Connection error for query {query_id}: {e!s}"
-            logger.error(error_msg)
+            logger.exception(error_msg)
             await on_error(error_msg)  # Report connection error
         except Exception as e:
             error_msg = f"Unexpected error running query {query_id}: {e!s}"

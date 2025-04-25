@@ -132,13 +132,13 @@ class WebSocketMessageHandler:
             logger.error(f"[{query_id}] Error processing start_query for {client_id}: {e!s}", exc_info=True)
             if self.conn_manager.is_active(websocket, query_id):
                 logger.warning(f"[{query_id}] Cleaning up resources due to start_query error...")
-                await self._cleanup_query_resources(websocket, query_id, remove_from_active=True)
+                await self.cleanup_query_resources(websocket, query_id, remove_from_active=True)
             await send_error_response(websocket, f"Error starting query: {e!s}", query_id=query_id)
         except Exception as e:
             logger.error(f"[{query_id}] Unexpected error processing start_query for {client_id}: {e!s}", exc_info=True)
             if self.conn_manager.is_active(websocket, query_id):
                 logger.warning(f"[{query_id}] Cleaning up resources due to unexpected start_query error...")
-                await self._cleanup_query_resources(websocket, query_id, remove_from_active=True)
+                await self.cleanup_query_resources(websocket, query_id, remove_from_active=True)
             await send_error_response(websocket, f"Unexpected server error starting query: {e!s}", query_id=query_id)
 
     async def handle_stop_query(self, websocket: WebSocket, message: StopQueryMessage) -> None:
@@ -154,7 +154,7 @@ class WebSocketMessageHandler:
 
         try:
             # Cleanup resources and remove from active set
-            await self._cleanup_query_resources(websocket, query_id, remove_from_active=True)
+            await self.cleanup_query_resources(websocket, query_id, remove_from_active=True)
 
             # Notify client
             stopped_payload = QueryStoppedPayload(query_id=query_id, message=f"Query {query_id} stopped successfully.")
@@ -174,7 +174,7 @@ class WebSocketMessageHandler:
             if self.conn_manager.is_active(websocket, query_id):
                 self.conn_manager.remove_query(websocket, query_id)
 
-    async def _cleanup_query_resources(
+    async def cleanup_query_resources(
         self, websocket: WebSocket, query_id: str, remove_from_active: bool = True
     ) -> None:
         """Stop Timeplus query, release Perspective table, and optionally remove from active set."""
