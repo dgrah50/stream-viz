@@ -22,7 +22,7 @@ from stream_viz.api.websocket.schemas import (
 )
 from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.exceptions import TimeplusHandlerError
-from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
+from stream_viz.core.timeplus.query_manager import TimeplusQueryManager
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ class WebSocketMessageHandler:
     def __init__(
         self,
         conn_manager: WebSocketConnectionManager,
-        timeplus_handler: TimeplusStreamingHandler,
+        timeplus_handler: TimeplusQueryManager,
         perspective_manager: PerspectiveManager,
     ):
         self.conn_manager = conn_manager
@@ -54,7 +54,6 @@ class WebSocketMessageHandler:
             async def schema_received_callback(schema: dict[str, str]) -> None:
                 logger.info(f"[{query_id}] Received schema: {schema}. Creating/Getting Perspective table.")
                 try:
-                    # perspective_manager methods are sync, remove await
                     table_name, _, created_new = await self.perspective_manager.create_or_get_table(query_id, schema)
                     if created_new:
                         logger.info(f"[{query_id}] Perspective table '{table_name}' created.")
@@ -104,11 +103,11 @@ class WebSocketMessageHandler:
             # --- Async wrappers for sync callbacks --- #
             async def error_callback_wrapper(ws: WebSocket, msg: str) -> None:
                 # Assuming conn_manager.remove_query is sync
-                await asyncio.to_thread(self.conn_manager.remove_query, ws, msg)
+                _ = await asyncio.to_thread(self.conn_manager.remove_query, ws, msg)
 
             async def finish_callback_wrapper(ws: WebSocket, qid: str) -> None:
                 # Assuming conn_manager.remove_query is sync
-                await asyncio.to_thread(self.conn_manager.remove_query, ws, qid)
+                _ = await asyncio.to_thread(self.conn_manager.remove_query, ws, qid)
 
             # --- End wrappers --- #
 
@@ -166,13 +165,13 @@ class WebSocketMessageHandler:
             await send_error_response(websocket, f"Error stopping query: {e!s}", query_id=query_id)
             # Attempt to remove from active set even if cleanup failed partially
             if self.conn_manager.is_active(websocket, query_id):
-                self.conn_manager.remove_query(websocket, query_id)
+                _ = self.conn_manager.remove_query(websocket, query_id)
         except Exception as e:
             logger.error(f"[{query_id}] Unexpected error processing stop_query for {client_id}: {e!s}", exc_info=True)
             await send_error_response(websocket, f"Unexpected server error stopping query: {e!s}", query_id=query_id)
             # Attempt to remove from active set even if cleanup failed partially
             if self.conn_manager.is_active(websocket, query_id):
-                self.conn_manager.remove_query(websocket, query_id)
+                _ = self.conn_manager.remove_query(websocket, query_id)
 
     async def cleanup_query_resources(
         self, websocket: WebSocket, query_id: str, remove_from_active: bool = True
@@ -191,7 +190,7 @@ class WebSocketMessageHandler:
 
             # Optionally remove from this connection's active set
             if remove_from_active:
-                self.conn_manager.remove_query(websocket, query_id)
+                _ = self.conn_manager.remove_query(websocket, query_id)
 
             logger.info(f"[{query_id}] Successfully cleaned up resources for client {client_id}.")
         except (TimeplusHandlerError, PerspectiveError) as e:

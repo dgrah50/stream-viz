@@ -14,7 +14,7 @@ from stream_viz.core.perspective.manager import PerspectiveManager
 
 # Import TimeplusClient
 from stream_viz.core.timeplus.client import TimeplusClient
-from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
+from stream_viz.core.timeplus.query_manager import TimeplusQueryManager
 from stream_viz.utils.logging import LOGGING_CONFIG
 
 # Configure logging
@@ -38,10 +38,12 @@ async def lifespan(app: FastAPI):
     logger.info("Perspective manager initialized.")
 
     # Instantiate Timeplus Handler with settings
-    app.state.timeplus_streaming_handler = await TimeplusStreamingHandler.initialize(
+    await TimeplusQueryManager.initialize(
         host=settings.TIMEPLUS_HOST,
         port=settings.TIMEPLUS_PORT,
     )
+    # Store the instance for later use
+    app.state.timeplus_streaming_handler = TimeplusQueryManager.get_instance()
     logger.info("Timeplus handler initialized.")
 
     # Instantiate TimeplusClient and add to app state

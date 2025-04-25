@@ -1,14 +1,16 @@
-from stream_viz.core.perspective.manager import PerspectiveManager
-from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
 import logging
+
 from fastapi import HTTPException, Request, status
+
+from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.client import TimeplusClient
+from stream_viz.core.timeplus.query_manager import TimeplusQueryManager
 
 logger = logging.getLogger(__name__)
 
 
-def get_timeplus_handler() -> TimeplusStreamingHandler | None:
-    return TimeplusStreamingHandler.get_instance()
+def get_timeplus_handler() -> TimeplusQueryManager | None:
+    return TimeplusQueryManager.get_instance()
 
 
 def get_perspective_manager() -> PerspectiveManager | None:

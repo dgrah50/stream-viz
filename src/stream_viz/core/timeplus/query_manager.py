@@ -39,7 +39,7 @@ class QueryInfo:
     schema: dict[str, str] | None = None
 
 
-class TimeplusStreamingHandler:
+class TimeplusQueryManager:
     """
     Handles concurrent Timeplus streaming queries with reference counting.
     Uses asyncio for concurrency.
@@ -48,7 +48,7 @@ class TimeplusStreamingHandler:
     via `get_instance()`.
     """
 
-    _instance: ClassVar["TimeplusStreamingHandler | None"] = None
+    _instance: ClassVar["TimeplusQueryManager | None"] = None
     _init_lock: ClassVar[asyncio.Lock] = asyncio.Lock()
 
     def __init__(
@@ -57,7 +57,7 @@ class TimeplusStreamingHandler:
         port: int,
     ) -> None:
         """
-        Internal initializer for the TimeplusStreamingHandler.
+        Internal initializer for the TimeplusQueryManager.
         Should only be called once via the `initialize` class method.
 
         Args:
@@ -67,9 +67,9 @@ class TimeplusStreamingHandler:
             workspace: Timeplus workspace ID (optional).
         """
         # This check prevents direct instantiation after initialization
-        if TimeplusStreamingHandler._instance is not None:
+        if TimeplusQueryManager._instance is not None:
             raise TimeplusHandlerError(
-                "TimeplusStreamingHandler is a singleton and already initialized. Use get_instance()."
+                "TimeplusQueryManager is a singleton and already initialized. Use get_instance()."
             )
 
         # TODO: Refine connection string/parameter logic based on proton_driver capabilities
@@ -79,12 +79,12 @@ class TimeplusStreamingHandler:
         self.active_queries: dict[str, QueryInfo] = {}
         self.lock = asyncio.Lock()  # Use asyncio.Lock for async code
         self.shutdown_requested = asyncio.Event()
-        logger.info(f"TimeplusStreamingHandler initialized for host '{host}' (Port: {port})")
+        logger.info(f"TimeplusQueryManager initialized for host '{host}' (Port: {port})")
 
     @classmethod
     async def initialize(cls, host: str, port: int) -> None:
         """
-        Initializes the singleton TimeplusStreamingHandler instance.
+        Initializes the singleton TimeplusQueryManager instance.
         Must be called once before `get_instance()`.
 
         Args:
@@ -96,17 +96,17 @@ class TimeplusStreamingHandler:
         """
         async with cls._init_lock:
             if cls._instance is not None:
-                raise TimeplusHandlerError("TimeplusStreamingHandler has already been initialized.")
+                raise TimeplusHandlerError("TimeplusQueryManager has already been initialized.")
             cls._instance = cls(host, port)  # Calls __init__
-            logger.info("TimeplusStreamingHandler singleton initialized successfully.")
+            logger.info("TimeplusQueryManager singleton initialized successfully.")
 
     @classmethod
-    def get_instance(cls) -> "TimeplusStreamingHandler":
+    def get_instance(cls) -> "TimeplusQueryManager":
         """
-        Returns the singleton instance of the TimeplusStreamingHandler.
+        Returns the singleton instance of the TimeplusQueryManager.
 
         Returns:
-            The initialized TimeplusStreamingHandler instance.
+            The initialized TimeplusQueryManager instance.
 
         Raises:
             TimeplusHandlerError: If the handler has not been initialized yet.
@@ -116,7 +116,7 @@ class TimeplusStreamingHandler:
             # If initialization is happening concurrently, the caller might get
             # this error, which is acceptable (they should wait or ensure
             # initialization order).
-            raise TimeplusHandlerError("TimeplusStreamingHandler has not been initialized. Call initialize() first.")
+            raise TimeplusHandlerError("TimeplusQueryManager has not been initialized. Call initialize() first.")
         return cls._instance
 
     # Note: This creates a new client per stream. Consider if a shared client pool
@@ -480,7 +480,7 @@ class TimeplusStreamingHandler:
 
     async def shutdown(self) -> None:
         """Gracefully shuts down all active queries and releases resources."""
-        logger.info("Initiating TimeplusStreamingHandler shutdown...")
+        logger.info("Initiating TimeplusQueryManager shutdown...")
         self.shutdown_requested.set()
 
         async with self.lock:
@@ -514,4 +514,4 @@ class TimeplusStreamingHandler:
                 else:
                     logger.info(f"Query task {active_query_ids[i]} finished gracefully.")
 
-        logger.info("TimeplusStreamingHandler shutdown complete.")
+        logger.info("TimeplusQueryManager shutdown complete.")

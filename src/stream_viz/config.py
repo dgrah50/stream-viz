@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # --- Timeplus Settings ---
     # Ensure these are set in your .env file or environment variables
     TIMEPLUS_HOST: str = "localhost"
-    TIMEPLUS_PORT: int = 8463  # Port might be part of workspace/url
+    TIMEPLUS_PORT: int = 8463
 
     # --- Perspective Settings ---
     # Perspective settings might be managed directly if not configurable

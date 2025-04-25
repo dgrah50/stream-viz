@@ -28,8 +28,8 @@ class TableInfo:
     """Holds information about an active Perspective table."""
 
     def __init__(self, table: Table, ref_count: int):
-        self.table = table
-        self.ref_count = ref_count
+        self.table: Table = table
+        self.ref_count: int = ref_count
 
 
 class PerspectiveManager:
@@ -144,7 +144,7 @@ class PerspectiveManager:
                 # Create the table using the local client and provided schema.
                 # Assume client.table is not blocking significantly or is thread-safe/async-safe.
                 # If perspective interactions are blocking, consider asyncio.to_thread.
-                new_table = self.client.table(schema, name=query_id)
+                new_table: Table = self.client.table(schema, name=query_id)
 
                 # Store TableInfo with ref_count = 1
                 self.active_tables[query_id] = TableInfo(table=new_table, ref_count=1)

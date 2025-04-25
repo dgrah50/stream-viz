@@ -21,14 +21,14 @@ from stream_viz.api.websocket.schemas import (
 )
 from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.exceptions import TimeplusHandlerError
-from stream_viz.core.timeplus.streaming import TimeplusStreamingHandler
+from stream_viz.core.timeplus.query_manager import TimeplusQueryManager
 
 logger = logging.getLogger(__name__)
 
 
 async def websocket_endpoint(
     websocket: WebSocket,
-    timeplus_handler: TimeplusStreamingHandler | None = Depends(get_timeplus_handler),
+    timeplus_handler: TimeplusQueryManager | None = Depends(get_timeplus_handler),
     perspective_manager: PerspectiveManager | None = Depends(get_perspective_manager),
 ):
     """Main WebSocket endpoint handler using dependency injection and managers."""
