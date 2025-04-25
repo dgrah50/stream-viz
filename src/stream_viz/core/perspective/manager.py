@@ -3,10 +3,10 @@ import json
 import logging
 import threading
 from datetime import date, datetime
-from typing import Any, ClassVar, Dict, List, Optional, Tuple
+from typing import Any, ClassVar
 
 import perspective
-from perspective import Table as PerspectiveTable
+from perspective.perspective import Table
 
 from .exceptions import PerspectiveManagerError
 
@@ -27,7 +27,7 @@ json.JSONEncoder.default = new_encoder
 class TableInfo:
     """Holds information about an active Perspective table."""
 
-    def __init__(self, table: perspective.Table, ref_count: int):
+    def __init__(self, table: Table, ref_count: int):
         self.table = table
         self.ref_count = ref_count
 
@@ -41,10 +41,10 @@ class PerspectiveManager:
     via `get_instance()`.
     """
 
-    _instance: ClassVar[Optional["PerspectiveManager"]] = None
+    _instance: ClassVar["PerspectiveManager | None"] = None
     _init_lock: ClassVar[threading.Lock] = threading.Lock()  # Class-level init lock remains threading.Lock
 
-    def __init__(self, server: perspective.Server):
+    def __init__(self, server: "perspective.Server"):
         """
         Internal initializer for the PerspectiveManager.
         Should only be called once via the `initialize` class method.
@@ -59,7 +59,7 @@ class PerspectiveManager:
             )
 
         self.server = server
-        self.active_tables: Dict[str, TableInfo] = {}
+        self.active_tables: dict[str, TableInfo] = {}
         self.lock = asyncio.Lock()  # Use asyncio.Lock for instance operations
         self.logger = logging.getLogger(__name__)
         # Get the current event loop for the client callback
@@ -110,9 +110,7 @@ class PerspectiveManager:
             raise PerspectiveManagerError("PerspectiveManager has not been initialized. Call initialize() first.")
         return cls._instance
 
-    async def create_or_get_table(
-        self, query_id: str, schema: Dict[str, str]
-    ) -> Tuple[str, Optional[PerspectiveTable], bool]:
+    async def create_or_get_table(self, query_id: str, schema: dict[str, str]) -> tuple[str, Table | None, bool]:
         """
         Creates a new Perspective table for the query_id with the provided schema,
         or returns the existing one, incrementing its reference count.
@@ -163,7 +161,7 @@ class PerspectiveManager:
                     del self.active_tables[query_id]
                 raise PerspectiveManagerError(error_msg) from e
 
-    async def update_table(self, query_id: str, data: List[Dict[str, Any]]) -> None:
+    async def update_table(self, query_id: str, data: list[dict[str, Any]]) -> None:
         """
         Update the Perspective Table associated with the query_id with new data.
         Perspective handles schema creation on the first update to an empty table.
@@ -179,7 +177,7 @@ class PerspectiveManager:
             self.logger.debug(f"[{query_id}] No data provided for table update")
             return
 
-        table_info: Optional[TableInfo] = None
+        table_info: TableInfo | None = None
         # Acquire lock briefly only to get the table info
         async with self.lock:
             if query_id not in self.active_tables:

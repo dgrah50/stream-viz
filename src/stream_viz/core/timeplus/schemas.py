@@ -1,10 +1,9 @@
 import logging
-from typing import Dict
 
 logger = logging.getLogger(__name__)
 
 
-def convert_timeplus_schema_to_perspective(column_types: list[tuple[str, str]]) -> Dict[str, str]:
+def convert_timeplus_schema_to_perspective(column_types: list[tuple[str, str]]) -> dict[str, str]:
     """Convert Timeplus column types to Perspective schema types."""
     schema = {}
     for name, tp_type in column_types:

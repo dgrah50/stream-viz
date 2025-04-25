@@ -17,13 +17,15 @@ logging.config.dictConfig(LOGGING_CONFIG)
 logger = logging.getLogger(__name__)
 
 
+# Create a global perspective server instance
+perspective_server = PerspectiveServer()
+
+
 # --- Application State Management --- #
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
     logger.info("Application startup...")
-    perspective_server = PerspectiveServer()  # No args typically needed
-    app.state.perspective_server = perspective_server
     logger.info("Perspective server created.")
 
     # Initialize PerspectiveManager with server instance
@@ -80,12 +82,12 @@ async def root():
 
 
 # Include WebSocket route
-app.websocket("/websocket")(websocket_endpoint)
+_websocket_endpoint = app.websocket("/websocket")(websocket_endpoint)
 
 
 async def _perspective_ws(websocket: WebSocket):
     handler = PerspectiveStarletteHandler(
-        perspective_server=app.state.perspective_server,
+        perspective_server=perspective_server,
         websocket=websocket,
     )
     await handler.run()

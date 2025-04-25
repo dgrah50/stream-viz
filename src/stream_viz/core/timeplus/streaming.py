@@ -3,12 +3,10 @@ import hashlib
 import logging
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
-from typing import Any, Callable, ClassVar, Dict, List, Optional
+from typing import Any, Callable, ClassVar
 
 from fastapi import WebSocket
 from proton_driver import client
-
-from stream_viz.utils.data import StreamingDataFrameBuilder
 
 from .exceptions import TimeplusConnectionError, TimeplusHandlerError
 from .schemas import convert_timeplus_schema_to_perspective
@@ -50,7 +48,7 @@ class TimeplusStreamingHandler:
     via `get_instance()`.
     """
 
-    _instance: ClassVar[Optional["TimeplusStreamingHandler"]] = None
+    _instance: ClassVar["TimeplusStreamingHandler | None"] = None
     _init_lock: ClassVar[asyncio.Lock] = asyncio.Lock()
 
     def __init__(
@@ -142,15 +140,14 @@ class TimeplusStreamingHandler:
         self,
         query_id: str,
         query: str,
-        on_schema: Callable[[Dict[str, str]], Coroutine[Any, Any, None]],
-        on_data: Callable[[List[Dict[str, Any]]], Coroutine[Any, Any, None]],
+        on_schema: Callable[[dict[str, str]], Coroutine[Any, Any, None]],
+        on_data: Callable[[list[dict[str, Any]]], Coroutine[Any, Any, None]],
         on_error: Callable[[str], Coroutine[Any, Any, None]],
         on_finish: Callable[[], Coroutine[Any, Any, None]],
     ) -> None:
         """Internal method to execute a single streaming query."""
         timeplus_client = None
         query_info = None
-        builder: StreamingDataFrameBuilder | None = None  # Initialize builder
 
         # Ensure query_info is retrieved correctly under lock
         async with self.lock:
@@ -179,8 +176,7 @@ class TimeplusStreamingHandler:
 
             perspective_schema = convert_timeplus_schema_to_perspective(schema_info)
             logger.debug(f"[{query_id}] Perspective schema: {perspective_schema}")
-            # Initialize builder here, after schema is known
-            builder = StreamingDataFrameBuilder(schema_info)
+
             # --- Schema callback must be awaited ---
             await on_schema(perspective_schema)  # Call on_schema callback immediately
             # --- End Schema Handling ---
@@ -271,8 +267,8 @@ class TimeplusStreamingHandler:
         self,
         websocket: WebSocket,
         query: str,
-        on_schema: Callable[[Dict[str, str]], Coroutine[Any, Any, None]],
-        on_data: Callable[[List[Dict[str, Any]]], Coroutine[Any, Any, None]],
+        on_schema: Callable[[dict[str, str]], Coroutine[Any, Any, None]],
+        on_data: Callable[[list[dict[str, Any]]], Coroutine[Any, Any, None]],
         on_error: Callable[[WebSocket, str], Coroutine[Any, Any, None]],
         on_finish: Callable[[WebSocket, str], Coroutine[Any, Any, None]],
         query_id: str | None = None,  # Allow externally provided ID
@@ -401,8 +397,8 @@ class TimeplusStreamingHandler:
     # --- Internal Callback Handlers (for broadcasting to multiple listeners) ---
 
     # Convert to regular methods returning async wrappers
-    def _handle_schema(self, query_id: str) -> Callable[[Dict[str, str]], Coroutine[Any, Any, None]]:
-        async def wrapper(schema: Dict[str, str]) -> None:
+    def _handle_schema(self, query_id: str) -> Callable[[dict[str, str]], Coroutine[Any, Any, None]]:
+        async def wrapper(schema: dict[str, str]) -> None:
             async with self.lock:
                 query_info = self.active_queries.get(query_id)
                 if query_info:
@@ -418,8 +414,8 @@ class TimeplusStreamingHandler:
 
         return wrapper
 
-    def _handle_data(self, query_id: str) -> Callable[[List[Dict[str, Any]]], Coroutine[Any, Any, None]]:
-        async def wrapper(data_chunk: List[Dict[str, Any]]) -> None:
+    def _handle_data(self, query_id: str) -> Callable[[list[dict[str, Any]]], Coroutine[Any, Any, None]]:
+        async def wrapper(data_chunk: list[dict[str, Any]]) -> None:
             async with self.lock:
                 query_info = self.active_queries.get(query_id)
                 if query_info:

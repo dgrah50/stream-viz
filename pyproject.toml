@@ -110,6 +110,8 @@ ignore = [
     "TRY003",
     # TooComplex
     "C901",
+    # FunctionCallInDefaultInitializer
+    "B008",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -117,3 +119,6 @@ ignore = [
 
 [tool.ruff.format]
 preview = true
+
+[tool.pyright]
+reportCallInDefaultInitializer = false

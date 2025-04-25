@@ -46,7 +46,7 @@ class WebSocketMessageHandler:
         """Handle a 'start_query' message from the client."""
         sql = message.payload.sql
         query_id = generate_query_id(sql)
-        client_id = self.conn_manager._get_client_id(websocket)  # Use manager's helper
+        client_id = self.conn_manager.get_client_id(websocket)  # Use manager's helper
         logger.info(f"[{query_id}] Received start_query from {client_id}: {sql[:100]}...")
 
         try:
@@ -144,7 +144,7 @@ class WebSocketMessageHandler:
     async def handle_stop_query(self, websocket: WebSocket, message: StopQueryMessage) -> None:
         """Handle a 'stop_query' message from the client."""
         query_id = message.payload.query_id
-        client_id = self.conn_manager._get_client_id(websocket)
+        client_id = self.conn_manager.get_client_id(websocket)
         logger.info(f"Received stop_query for query_id: {query_id} from {client_id}")
 
         if not self.conn_manager.is_active(websocket, query_id):
@@ -178,7 +178,7 @@ class WebSocketMessageHandler:
         self, websocket: WebSocket, query_id: str, remove_from_active: bool = True
     ) -> None:
         """Stop Timeplus query, release Perspective table, and optionally remove from active set."""
-        client_id = self.conn_manager._get_client_id(websocket)
+        client_id = self.conn_manager.get_client_id(websocket)
         logger.info(f"[{query_id}] Cleaning up resources for client {client_id}...")
         try:
             # Stop/leave the Timeplus query (decrements ref count)

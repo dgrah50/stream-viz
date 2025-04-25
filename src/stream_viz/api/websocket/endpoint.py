@@ -18,7 +18,6 @@ from stream_viz.api.websocket.schemas import (
     IncomingMessage,
     IncomingMessageAdapter,
     StartQueryMessage,
-    StopQueryMessage,
 )
 from stream_viz.core.perspective.manager import PerspectiveManager
 from stream_viz.core.timeplus.exceptions import TimeplusHandlerError
@@ -35,7 +34,7 @@ async def websocket_endpoint(
     """Main WebSocket endpoint handler using dependency injection and managers."""
     # Managers are instantiated per connection lifecycle
     conn_manager = WebSocketConnectionManager()
-    client_id = conn_manager._get_client_id(websocket)
+    client_id = conn_manager.get_client_id(websocket)
 
     # --- Dependency Check --- #
     if not all([timeplus_handler, perspective_manager]):
@@ -44,15 +43,17 @@ async def websocket_endpoint(
         try:
             await websocket.accept()
             await send_error_response(websocket, "Server configuration error. Cannot process requests.")
-        except Exception as accept_err:
-            logger.error(f"Error accepting websocket or sending initial error for {client_id}: {accept_err}")
+        except Exception:
+            logger.exception(f"Error accepting websocket or sending initial error for {client_id}")
         finally:
             await websocket.close(code=1011)  # Internal Server Error
         return
 
     # --- Handler Initialization --- #
-    assert timeplus_handler is not None
-    assert perspective_manager is not None
+    if timeplus_handler is None:
+        raise ValueError("Timeplus handler dependency is None, which should not happen at this point")
+    if perspective_manager is None:
+        raise ValueError("Perspective manager dependency is None, which should not happen at this point")
     message_handler = WebSocketMessageHandler(conn_manager, timeplus_handler, perspective_manager)
 
     # --- Connection Handling --- #
@@ -68,11 +69,8 @@ async def websocket_endpoint(
                 # Dispatch based on validated message type
                 if isinstance(message, StartQueryMessage):
                     await message_handler.handle_start_query(websocket, message)
-                elif isinstance(message, StopQueryMessage):
+                else:  # StopQueryMessage
                     await message_handler.handle_stop_query(websocket, message)
-                else:
-                    logger.warning(f"Received unhandled message type: {type(message)} from {client_id}")
-                    await send_error_response(websocket, "Server error: Unhandled message type")
 
             except WebSocketDisconnect:
                 raise  # Handled by outer try/except
