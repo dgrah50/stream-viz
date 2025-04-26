@@ -1,8 +1,3 @@
----
-description: 
-globs: 
-alwaysApply: true
----
 # Python Style Guide (Stream Viz Backend)
 
 ## Design Philosophy
@@ -21,7 +16,7 @@ alwaysApply: true
     - API request/response validation (FastAPI integration).
     - WebSocket message validation.
     - Complex internal data structures for clarity and validation.
-- **Validation:** Check pyright regularly to ensure types are correct.
+- **Validation:** Run `mypy` regularly to check type consistency (`mypy src/`).
 
 ## Asynchronous Programming (Asyncio)
 - **Default:** Use `async def` for all I/O-bound operations (network calls, database access, etc.).
@@ -61,11 +56,6 @@ alwaysApply: true
     - Implement structured logging (e.g., using `structlog` or Python's JSON formatter).
     - Include relevant context in log messages (e.g., `query_id`, client address).
 
-## Code Style
-- Do not put whitespace on blank lines
-- Generally follow Ruff rules
-- Be SUPER obsessive about not leaving unused variables, params or imports
-
 ## Testing
 - **Framework:** Use `pytest`.
 - **Async Testing:** Use `httpx` for testing FastAPI endpoints asynchronously.
@@ -84,3 +74,8 @@ alwaysApply: true
 - **Run Scripts:** `uv run path/to/script.py` (add `--with <package>` for temporary dependencies).
 - **Format/Lint:** `ruff format .` and `ruff check . --fix`.
 - **Type Check:** `mypy src/` (or relevant paths).
+
+### Common Patterns 
+
+- **Dependency Injection:** Use dependency injection to decouple components and improve testability rather than app.state
+
