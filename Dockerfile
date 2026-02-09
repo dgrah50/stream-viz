@@ -18,4 +18,4 @@ COPY . /app
 # Sync the project
 RUN uv sync --frozen
 
-CMD [ "python", "stream_viz/foo.py" ]
+CMD ["uv", "run", "uvicorn", "stream_viz.main:app", "--host", "0.0.0.0", "--port", "8585"]
